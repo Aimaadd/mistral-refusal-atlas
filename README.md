@@ -4,10 +4,9 @@
 
 > **Full Documentation & Scientific Bibliography:** [English Documentation](./docs/DOCUMENTATION_EN.md) | [Documentation Française](./docs/DOCUMENTATION_FR.md)
 
-<!-- Demo GIF / Video slot -->
-> **Interactive Demo Preview** — *Drop your recorded workbench walkthrough GIF/MP4 here (e.g. `docs/demo.gif`) or link your live static deployment on Vercel / GitHub Pages.*
->
-> *Recommended 30-second capture: 3D Transformer Refusal Stack (`L14.MLP` highlight + click-to-knockout) → 3D Refusal-Aligned PCA Latent Space (layer scrubber at L14 showing 51% variance along `r̂`) → Live Causal Lab streaming ablation of a borderline CDN false refusal & Layer-14 sourdough-pancake steering.*
+![Mistral Refusal Atlas — Live 3D Workbench & Causal Steering Demo](./docs/demo.gif)
+
+*Full 1440×900 HD walkthrough video: [docs/demo.mp4](./docs/demo.mp4) — showing the 34L × 32H 3D Transformer Stack (`Peak L14` + `Δ safe_prompt`), 3D Refusal-Aligned PCA Latent Space animation, live MLX token-streaming false-refusal cure (James Bond XSTest), Layer-14 sourdough-pancake steering (`α = +7.5`), and M4 Pro compute/capability telemetry.*
 
 Mistral Refusal Atlas discovers where refusal and safety circuits live inside open-weight Mistral models (defaulting to **`mlx-community/Ministral-3-8B-Instruct-2512-8bit`**), decomposes which individual attention heads and MLPs write into or suppress the refusal direction via exact Direct Direction Attribution (DDA), measures capability preservation, and enables live token-streaming ablation, steering, and head knockout in a **React + TypeScript + Three.js** workbench.
 
