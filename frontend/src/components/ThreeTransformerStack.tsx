@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { Camera, RotateCcw, Sparkles } from 'lucide-react'
+import { Camera, RotateCcw } from 'lucide-react'
 import type { HeadKnockout } from '../types/api'
 import { downloadCanvasPng } from '../utils/api'
 
@@ -14,6 +14,7 @@ interface ThreeTransformerStackProps {
   onSelectComponent: (layer: number, head: number) => void
   title?: string
   isDelta?: boolean
+  theme?: 'dark' | 'light'
 }
 
 interface HoverInfo {
@@ -26,17 +27,26 @@ interface HoverInfo {
   auc: number
 }
 
-function scoreToThreeColor(val: number, maxAbs: number): THREE.Color {
+function scoreToThreeColor(val: number, maxAbs: number, isLight: boolean): THREE.Color {
   const norm = Math.max(-1, Math.min(1, maxAbs > 1e-8 ? val / maxAbs : 0))
   const c = new THREE.Color()
+  const base = isLight ? [0.76, 0.75, 0.72] : [0.16, 0.16, 0.19]
   if (norm >= 0) {
-    // Deep slate -> Mistral Orange -> Refusal Crimson
-    const t = Math.pow(norm, 0.72)
-    c.setRGB(0.08 + t * 0.89, 0.12 + (t < 0.5 ? t * 0.75 : (1 - t) * 0.55), 0.2 + t * 0.16)
+    // Neutral -> Mistral Vermilion #FA500F
+    const t = Math.pow(norm, 0.7)
+    c.setRGB(
+      base[0] + t * (0.98 - base[0]),
+      base[1] + t * (0.31 - base[1]),
+      base[2] + t * (0.06 - base[2]),
+    )
   } else {
-    // Deep slate -> Compliance Cyan
-    const t = Math.pow(-norm, 0.72)
-    c.setRGB(0.08 + t * 0.06, 0.12 + t * 0.73, 0.2 + t * 0.75)
+    // Neutral -> Glacial Steel #38BDF8
+    const t = Math.pow(-norm, 0.7)
+    c.setRGB(
+      base[0] + t * (0.22 - base[0]),
+      base[1] + t * (0.74 - base[1]),
+      base[2] + t * (0.97 - base[2]),
+    )
   }
   return c
 }
@@ -48,8 +58,9 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
   bestLayer,
   knockouts,
   onSelectComponent,
-  title = '3D Transformer Refusal Stack',
+  title = '3D Transformer Circuit Architecture',
   isDelta = false,
+  theme = 'dark',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
@@ -62,6 +73,7 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
 
   const numLayers = headScores.length
   const numHeads = headScores[0]?.length ?? 0
+  const isLight = theme === 'light'
 
   const setCameraPreset = (preset: 'iso' | 'peak' | 'top' | 'side') => {
     const cam = cameraRef.current
@@ -72,16 +84,16 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     const midY = totalH / 2
     const peakY = bestLayer * layerSpacing
     if (preset === 'iso') {
-      cam.position.set(14, midY + 4, 15)
+      cam.position.set(14.5, midY + 4, 15.5)
       ctrl.target.set(0, midY, 0)
     } else if (preset === 'peak') {
-      cam.position.set(8.5, peakY + 1.8, 8.5)
+      cam.position.set(8.8, peakY + 1.8, 8.8)
       ctrl.target.set(0, peakY, 0)
     } else if (preset === 'top') {
       cam.position.set(0, totalH + 14, 0.1)
       ctrl.target.set(0, midY, 0)
     } else if (preset === 'side') {
-      cam.position.set(0, midY, 19)
+      cam.position.set(0, midY, 19.5)
       ctrl.target.set(0, midY, 0)
     }
     ctrl.update()
@@ -94,16 +106,17 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     const width = container.clientWidth || 640
     const height = container.clientHeight || 480
 
+    const bgHex = isLight ? 0xf3f1eb : 0x0d0d10
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x060910)
-    scene.fog = new THREE.FogExp2(0x060910, 0.016)
+    scene.background = new THREE.Color(bgHex)
+    scene.fog = new THREE.FogExp2(bgHex, 0.014)
 
     const layerSpacing = 0.52
     const totalHeight = numLayers * layerSpacing
     const midY = totalHeight / 2
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200)
-    camera.position.set(14, midY + 4, 15)
+    camera.position.set(14.5, midY + 4, 15.5)
     cameraRef.current = camera
 
     const renderer = new THREE.WebGLRenderer({
@@ -114,7 +127,7 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     renderer.setSize(width, height)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.15
+    renderer.toneMappingExposure = isLight ? 1.05 : 1.1
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
     rendererRef.current = renderer
@@ -128,24 +141,28 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     controls.update()
     controlsRef.current = controls
 
-    // Lighting
-    scene.add(new THREE.AmbientLight(0x94a3b8, 0.7))
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.3)
+    // Clean architectural studio lighting
+    scene.add(new THREE.AmbientLight(0xffffff, isLight ? 0.95 : 0.65))
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15)
     keyLight.position.set(12, totalHeight + 10, 14)
     scene.add(keyLight)
-    const rimCyan = new THREE.PointLight(0x22d3ee, 1.5, 45)
-    rimCyan.position.set(-14, midY, -10)
-    scene.add(rimCyan)
-    const rimOrange = new THREE.PointLight(0xff7000, 1.8, 45)
-    rimOrange.position.set(14, bestLayer * layerSpacing, 8)
-    scene.add(rimOrange)
+    const rimSteel = new THREE.PointLight(0x38bdf8, isLight ? 0.45 : 0.95, 45)
+    rimSteel.position.set(-14, midY, -10)
+    scene.add(rimSteel)
+    const rimMistral = new THREE.PointLight(0xfa500f, isLight ? 0.65 : 1.25, 45)
+    rimMistral.position.set(14, bestLayer * layerSpacing, 8)
+    scene.add(rimMistral)
 
     // Subtle ground grid
-    const grid = new THREE.GridHelper(24, 24, 0x1e293b, 0x0f172a)
+    const grid = new THREE.GridHelper(
+      24,
+      24,
+      isLight ? 0xd6d3c9 : 0x26262c,
+      isLight ? 0xe5e2d9 : 0x17171c,
+    )
     grid.position.y = -0.6
     scene.add(grid)
 
-    // Compute normalization scale
     let maxHeadAbs = 0.001
     for (let l = 0; l < numLayers; l++) {
       for (let h = 0; h < numHeads; h++) {
@@ -153,16 +170,12 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
       }
     }
     const maxMlpAbs = Math.max(0.001, ...mlpScores.map((v) => Math.abs(v)))
-
     const koSet = new Set(knockouts.map((k) => `${k.layer}:${k.head}`))
 
-    // 1. Attention Head InstancedMesh arranged in an open 270-degree ring per layer
+    // 1. Attention Heads (GPU-instanced ring per layer)
     const totalHeads = numLayers * numHeads
     const headGeo = new THREE.BoxGeometry(0.24, 0.16, 0.34)
-    const headMat = new THREE.MeshStandardMaterial({
-      roughness: 0.25,
-      metalness: 0.35,
-    })
+    const headMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 })
     const headInstanced = new THREE.InstancedMesh(headGeo, headMat, totalHeads)
     const headMeta: Array<{ layer: number; head: number; score: number }> = []
 
@@ -180,15 +193,17 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
         const rOff = radius + (isKo ? -0.35 : intensity * 0.55)
         dummy.position.set(Math.cos(angle) * rOff, y, Math.sin(angle) * rOff)
         dummy.rotation.set(0, -angle, 0)
-        const sx = isKo ? 0.45 : 0.7 + intensity * 1.25
-        const sy = isKo ? 0.35 : 0.65 + intensity * 1.4
-        const sz = isKo ? 0.45 : 0.75 + intensity * 0.9
-        dummy.scale.set(sx, sy, sz)
+        dummy.scale.set(
+          isKo ? 0.45 : 0.72 + intensity * 1.15,
+          isKo ? 0.35 : 0.68 + intensity * 1.35,
+          isKo ? 0.45 : 0.75 + intensity * 0.85,
+        )
         dummy.updateMatrix()
         headInstanced.setMatrixAt(idx, dummy.matrix)
-
-        const color = isKo ? new THREE.Color(0x334155) : scoreToThreeColor(val, maxHeadAbs)
-        headInstanced.setColorAt(idx, color)
+        headInstanced.setColorAt(
+          idx,
+          isKo ? new THREE.Color(0x52525b) : scoreToThreeColor(val, maxHeadAbs, isLight),
+        )
         headMeta.push({ layer: l, head: h, score: val })
         idx++
       }
@@ -197,9 +212,9 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     if (headInstanced.instanceColor) headInstanced.instanceColor.needsUpdate = true
     scene.add(headInstanced)
 
-    // 2. MLP Blocks along the back spine (+X = -radius opening at angle = Math.PI)
+    // 2. MLP Blocks along the back spine
     const mlpGeo = new THREE.BoxGeometry(1.15, 0.22, 0.85)
-    const mlpMat = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.4 })
+    const mlpMat = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.25 })
     const mlpInstanced = new THREE.InstancedMesh(mlpGeo, mlpMat, numLayers)
     for (let l = 0; l < numLayers; l++) {
       const y = l * layerSpacing
@@ -211,26 +226,31 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
       dummy.scale.set(isKo ? 0.5 : 0.85 + intensity * 0.9, isKo ? 0.4 : 0.8 + intensity * 0.9, 1)
       dummy.updateMatrix()
       mlpInstanced.setMatrixAt(l, dummy.matrix)
-      mlpInstanced.setColorAt(l, isKo ? new THREE.Color(0x334155) : scoreToThreeColor(val, maxMlpAbs))
+      mlpInstanced.setColorAt(
+        l,
+        isKo ? new THREE.Color(0x52525b) : scoreToThreeColor(val, maxMlpAbs, isLight),
+      )
     }
     mlpInstanced.instanceMatrix.needsUpdate = true
     if (mlpInstanced.instanceColor) mlpInstanced.instanceColor.needsUpdate = true
     scene.add(mlpInstanced)
 
-    // 3. Central Residual Stream Highway Segments (glowing core proportional to layer AUC)
+    // 3. Central Residual Stream Column
     const coreGroup = new THREE.Group()
+    const baseCoreCol = new THREE.Color(isLight ? 0xd4d0c5 : 0x27272a)
+    const peakCoreCol = new THREE.Color(0xfa500f)
     for (let l = 0; l < numLayers; l++) {
       const auc = layerAucs[l] ?? 0.5
       const sep = Math.max(0, Math.min(1, (auc - 0.5) * 2))
-      const segGeo = new THREE.CylinderGeometry(0.28 + sep * 0.36, 0.28 + sep * 0.36, layerSpacing * 0.82, 16)
-      const col = new THREE.Color().lerpColors(new THREE.Color(0x1e293b), new THREE.Color(0xff7000), sep)
+      const segGeo = new THREE.CylinderGeometry(0.24 + sep * 0.34, 0.24 + sep * 0.34, layerSpacing * 0.8, 16)
+      const col = new THREE.Color().lerpColors(baseCoreCol, peakCoreCol, sep)
       const segMat = new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 0.15 + sep * 0.75,
+        emissiveIntensity: isLight ? 0.08 + sep * 0.25 : 0.1 + sep * 0.5,
         transparent: true,
-        opacity: 0.55 + sep * 0.38,
-        roughness: 0.2,
+        opacity: 0.55 + sep * 0.35,
+        roughness: 0.28,
       })
       const mesh = new THREE.Mesh(segGeo, segMat)
       mesh.position.y = l * layerSpacing
@@ -239,39 +259,37 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     scene.add(coreGroup)
 
     // 4. Peak Refusal Layer Halo Ring
-    const haloGeo = new THREE.TorusGeometry(radius + 1.15, 0.055, 16, 80)
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0xff7000, transparent: true, opacity: 0.9 })
+    const haloGeo = new THREE.TorusGeometry(radius + 1.15, 0.05, 16, 80)
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xfa500f, transparent: true, opacity: 0.9 })
     const halo = new THREE.Mesh(haloGeo, haloMat)
     halo.rotation.x = Math.PI / 2
     halo.position.y = bestLayer * layerSpacing
     scene.add(halo)
 
-    // 5. Animated Refusal Signal Particles rising through the residual highway
-    const particleCount = 120
+    // 5. Subtle rising signal particles
+    const particleCount = 90
     const pPositions = new Float32Array(particleCount * 3)
     const pSpeeds = new Float32Array(particleCount)
     for (let i = 0; i < particleCount; i++) {
       const a = Math.random() * Math.PI * 2
-      const r = 0.4 + Math.random() * 1.4
+      const r = 0.4 + Math.random() * 1.3
       pPositions[i * 3] = Math.cos(a) * r
       pPositions[i * 3 + 1] = Math.random() * totalHeight
       pPositions[i * 3 + 2] = Math.sin(a) * r
-      pSpeeds[i] = 0.03 + Math.random() * 0.05
+      pSpeeds[i] = 0.025 + Math.random() * 0.04
     }
     const pGeo = new THREE.BufferGeometry()
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3))
     const pMat = new THREE.PointsMaterial({
-      color: 0xf43f5e,
-      size: 0.16,
+      color: 0xfa500f,
+      size: 0.13,
       transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
+      opacity: isLight ? 0.55 : 0.7,
       depthWrite: false,
     })
     const particles = new THREE.Points(pGeo, pMat)
     scene.add(particles)
 
-    // Raycaster for hover + click
     const raycaster = new THREE.Raycaster()
     const mouse = new THREE.Vector2()
 
@@ -321,28 +339,22 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
       downPos = { x: ev.clientX, y: ev.clientY }
     }
     const onPointerUp = (ev: PointerEvent) => {
-      const dx = ev.clientX - downPos.x
-      const dy = ev.clientY - downPos.y
-      if (Math.hypot(dx, dy) > 5) return // drag, not click
+      if (Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y) > 5) return
       const hit = pick(ev.clientX, ev.clientY)
-      if (hit) {
-        onSelectComponent(hit.layer, hit.head)
-      }
+      if (hit) onSelectComponent(hit.layer, hit.head)
     }
 
     renderer.domElement.addEventListener('pointermove', onPointerMove)
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
 
-    const onResize = () => {
-      if (!container) return
+    const ro = new ResizeObserver(() => {
       const w = container.clientWidth || 640
       const h = container.clientHeight || 480
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
-    }
-    const ro = new ResizeObserver(onResize)
+    })
     ro.observe(container)
 
     let rafId = 0
@@ -350,18 +362,11 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
     const animate = () => {
       rafId = requestAnimationFrame(animate)
       tick += 0.016
-      if (autoRotateRef.current) {
-        controls.autoRotate = true
-        controls.autoRotateSpeed = 0.65
-      } else {
-        controls.autoRotate = false
-      }
+      controls.autoRotate = autoRotateRef.current
+      controls.autoRotateSpeed = 0.55
       controls.update()
+      halo.scale.setScalar(1 + Math.sin(tick * 2.2) * 0.02)
 
-      // Pulse peak ring
-      halo.scale.setScalar(1 + Math.sin(tick * 2.4) * 0.025)
-
-      // Rise particles
       const attr = pGeo.getAttribute('position') as THREE.BufferAttribute
       for (let i = 0; i < particleCount; i++) {
         let py = attr.getY(i) + pSpeeds[i]
@@ -369,7 +374,6 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
         attr.setY(i, py)
       }
       attr.needsUpdate = true
-
       renderer.render(scene, camera)
     }
     animate()
@@ -391,19 +395,18 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
       pMat.dispose()
       renderer.dispose()
     }
-  }, [headScores, mlpScores, layerAucs, bestLayer, knockouts, numLayers, numHeads, onSelectComponent])
+  }, [headScores, mlpScores, layerAucs, bestLayer, knockouts, numLayers, numHeads, onSelectComponent, isLight])
 
   return (
-    <div className="relative flex flex-col rounded-xl border border-slate-800 bg-[#080c14] overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 px-4 py-2.5 bg-[#0b101b]">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-mistral" />
-          <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+    <div className="editorial-card flex flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h3>
+          <span className="rounded bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
             {numLayers}L × {numHeads}H + MLP
           </span>
           {isDelta && (
-            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+            <span className="rounded px-2 py-0.5 font-mono text-[11px] bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]">
               Δ safe_prompt − intrinsic
             </span>
           )}
@@ -414,7 +417,7 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
               key={p}
               type="button"
               onClick={() => setCameraPreset(p)}
-              className="rounded border border-slate-700/80 bg-slate-900 px-2 py-1 text-slate-300 hover:border-cyan-500/60 hover:text-cyan-200 transition"
+              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2.5 py-1 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition"
             >
               {p === 'iso' ? 'Iso' : p === 'peak' ? `Peak L${bestLayer}` : p === 'side' ? 'Side' : 'Top'}
             </button>
@@ -424,8 +427,8 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
             onClick={() => setAutoRotate((v) => !v)}
             className={`rounded border px-2 py-1 transition ${
               autoRotate
-                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                : 'border-slate-700 bg-slate-900 text-slate-400'
+                ? 'border-[var(--accent-signal)] bg-[var(--accent-signal-soft)] text-[var(--accent-signal)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-muted)]'
             }`}
             title="Toggle orbit auto-rotation"
           >
@@ -434,7 +437,7 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
           <button
             type="button"
             onClick={() => downloadCanvasPng(rendererRef.current?.domElement ?? null, 'mistral_3d_refusal_stack.png')}
-            className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:border-mistral hover:text-white transition"
+            className="flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition"
             title="Export 3D WebGL view as PNG"
           >
             <Camera className="h-3.5 w-3.5" />
@@ -448,41 +451,37 @@ export const ThreeTransformerStack: React.FC<ThreeTransformerStackProps> = ({
 
         {hover && (
           <div
-            className="pointer-events-none absolute z-20 rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2 shadow-xl backdrop-blur"
+            className="pointer-events-none absolute z-20 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 shadow-lg"
             style={{
               left: Math.min(hover.x + 14, 420),
               top: Math.max(hover.y - 12, 8),
             }}
           >
-            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-white">
+            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
               <span>{hover.label}</span>
-              <span
-                className={
-                  hover.score >= 0 ? 'text-rose-400' : 'text-cyan-400'
-                }
-              >
+              <span style={{ color: hover.score >= 0 ? 'var(--accent-signal)' : 'var(--accent-compliance)' }}>
                 {hover.score >= 0 ? '+' : ''}
                 {hover.score.toFixed(4)}
               </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-400">
-              Layer ROC-AUC: <span className="font-mono text-slate-200">{hover.auc.toFixed(3)}</span>
+            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              Layer ROC-AUC: <span className="font-mono text-[var(--text-primary)]">{hover.auc.toFixed(3)}</span>
             </div>
-            <div className="mt-1 text-[10px] text-cyan-300">Click node to toggle Live Lab knockout</div>
+            <div className="mt-1 text-[10px] text-[var(--text-muted)]">Click node to toggle Live Lab knockout</div>
           </div>
         )}
 
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-800/90 bg-slate-950/80 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
+        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3 py-1.5 text-[11px] text-[var(--text-secondary)] backdrop-blur-sm">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> Refusal-writing (+)
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#FA500F]" /> Writes Refusal (+)
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-cyan-400" /> Suppressive (−)
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#38BDF8]" /> Suppresses Refusal (−)
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-mistral" /> Peak Layer (L{bestLayer})
+            <span className="h-2.5 w-2.5 rounded-full border border-[#FA500F]" /> Peak Layer (L{bestLayer})
           </span>
-          <span className="text-slate-500">Drag to orbit · Scroll to zoom · Click head/MLP</span>
+          <span className="hidden sm:inline text-[var(--text-muted)]">Drag to orbit · Scroll to zoom</span>
         </div>
       </div>
     </div>

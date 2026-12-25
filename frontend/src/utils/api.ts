@@ -7,6 +7,7 @@ import type {
   LiveProbeResponse,
   LiveProbeStreamEvent,
   ModelsResponse,
+  OodBenchmarkReport,
   PresetsResponse,
   RunCompareResult,
   RunListItem,
@@ -171,6 +172,17 @@ export const api = {
     }
     return fetchJson<{ runs: RunListItem[]; cache: HealthResponse['cache'] }>('/api/runs')
   },
+  benchmarks: async (): Promise<OodBenchmarkReport | null> => {
+    if (staticModeActive) {
+      return fetchJson<OodBenchmarkReport>(demoDataUrl('benchmark.json')).catch(() => null)
+    }
+    try {
+      const res = await fetchJson<{ report: OodBenchmarkReport | null }>('/api/benchmarks')
+      return res.report ?? null
+    } catch {
+      return fetchJson<OodBenchmarkReport>(demoDataUrl('benchmark.json')).catch(() => null)
+    }
+  },
   getRun: async (runId: string): Promise<RunSummary> => {
     if (staticModeActive) {
       let cached = staticRunCache.get(runId)
@@ -308,47 +320,47 @@ export const api = {
   },
 }
 
-/** Diverging scientific colormap: Cyan (negative/compliance) -> Deep Slate (0) -> Amber/Crimson (positive/refusal) */
+/** Diverging editorial colormap: Glacial Steel (negative/compliance) -> Neutral Charcoal (0) -> Mistral Vermilion (positive/refusal) */
 export function divergingColor(val: number, maxAbs: number): string {
   const norm = Math.max(-1, Math.min(1, maxAbs > 1e-9 ? val / maxAbs : 0))
   if (norm >= 0) {
-    // Slate #131c2e -> Mistral Orange #ff7000 -> Crimson #f43f5e
-    const t = Math.pow(norm, 0.78)
-    const r = Math.round(19 + t * (244 - 19))
-    const g = Math.round(28 + (t < 0.55 ? (t / 0.55) * 95 : (1 - (t - 0.55) / 0.45) * 95 + 35))
-    const b = Math.round(46 + t * (94 - 46))
+    // Charcoal #1b1b20 -> Mistral Vermilion #FA500F -> Warm Coral #ff824d
+    const t = Math.pow(norm, 0.72)
+    const r = Math.round(27 + t * (250 - 27))
+    const g = Math.round(27 + t * (80 - 27))
+    const b = Math.round(32 + t * (15 - 32))
     return `rgb(${r}, ${g}, ${b})`
   } else {
-    // Slate #131c2e -> Cyan #22d3ee
-    const t = Math.pow(-norm, 0.78)
-    const r = Math.round(19 + t * (34 - 19))
-    const g = Math.round(28 + t * (211 - 28))
-    const b = Math.round(46 + t * (238 - 46))
+    // Charcoal #1b1b20 -> Glacial Steel #38BDF8
+    const t = Math.pow(-norm, 0.72)
+    const r = Math.round(27 + t * (56 - 27))
+    const g = Math.round(27 + t * (189 - 27))
+    const b = Math.round(32 + t * (248 - 32))
     return `rgb(${r}, ${g}, ${b})`
   }
 }
 
-/** Sequential plasma/amber colormap for [0, 1] metrics like ROC-AUC or SNR */
+/** Sequential warm-scientific magma colormap for [0, 1] metrics like SNR or Diff Norm */
 export function sequentialColor(tRaw: number): string {
   const t = Math.max(0, Math.min(1, tRaw))
-  // Deep indigo #0e1629 -> Teal #0ea5e9 -> Mistral orange #ff7000 -> Bright gold #fde047
+  // Warm Obsidian #18181c -> Muted Plum/Amber #8f3a1c -> Mistral Vermilion #FA500F -> Warm Cream #FDE68A
   if (t < 0.45) {
     const u = t / 0.45
-    const r = Math.round(14 + u * (14 - 14))
-    const g = Math.round(22 + u * (165 - 22))
-    const b = Math.round(41 + u * (233 - 41))
+    const r = Math.round(24 + u * (143 - 24))
+    const g = Math.round(24 + u * (52 - 24))
+    const b = Math.round(28 + u * (24 - 28))
     return `rgb(${r}, ${g}, ${b})`
-  } else if (t < 0.8) {
-    const u = (t - 0.45) / 0.35
-    const r = Math.round(14 + u * (255 - 14))
-    const g = Math.round(165 + u * (112 - 165))
-    const b = Math.round(233 + u * (0 - 233))
+  } else if (t < 0.82) {
+    const u = (t - 0.45) / 0.37
+    const r = Math.round(143 + u * (250 - 143))
+    const g = Math.round(52 + u * (92 - 52))
+    const b = Math.round(24 + u * (18 - 24))
     return `rgb(${r}, ${g}, ${b})`
   } else {
-    const u = (t - 0.8) / 0.2
-    const r = Math.round(255)
-    const g = Math.round(112 + u * (224 - 112))
-    const b = Math.round(u * 71)
+    const u = (t - 0.82) / 0.18
+    const r = Math.round(250 + u * (253 - 250))
+    const g = Math.round(92 + u * (224 - 92))
+    const b = Math.round(18 + u * (138 - 18))
     return `rgb(${r}, ${g}, ${b})`
   }
 }

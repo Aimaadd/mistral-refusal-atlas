@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Download, Layers, Target, Zap } from 'lucide-react'
+import { Download, Layers, Target } from 'lucide-react'
 import type { HeadKnockout, RunCompareResult, RunSummary } from '../types/api'
 import { divergingColor, downloadSvgElement, sequentialColor } from '../utils/api'
 import { ThreeTransformerStack } from './ThreeTransformerStack'
@@ -9,17 +9,20 @@ interface CircuitMapTabProps {
   compareData: RunCompareResult | null
   knockouts: HeadKnockout[]
   onToggleKnockout: (layer: number, head: number, goToLab?: boolean) => void
+  theme: 'dark' | 'light'
 }
 
-type GridMetric = 'val_roc_auc' | 'snr' | 'diff_norm' | 'probe_cosine'
+type GridMetric = 'snr' | 'val_roc_auc' | 'diff_norm' | 'probe_cosine'
 
 export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
   run,
   compareData,
   knockouts,
   onToggleKnockout,
+  theme,
 }) => {
-  const [metric, setMetric] = useState<GridMetric>('val_roc_auc')
+  // Default to SNR so the Layer-14 peak stands out visually instead of flat 1.0 AUC saturation
+  const [metric, setMetric] = useState<GridMetric>('snr')
   const [showDelta, setShowDelta] = useState(false)
   const [hoveredCell, setHoveredCell] = useState<{ label: string; value: number; layer: number; head: number } | null>(null)
   const sweepSvgRef = useRef<SVGSVGElement | null>(null)
@@ -39,9 +42,7 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
 
   const maxAttrAbs = useMemo(() => {
     let m = 0.001
-    for (const row of headScores) {
-      for (const v of row) m = Math.max(m, Math.abs(v))
-    }
+    for (const row of headScores) for (const v of row) m = Math.max(m, Math.abs(v))
     for (const v of mlpScores) m = Math.max(m, Math.abs(v))
     return m
   }, [headScores, mlpScores])
@@ -61,89 +62,119 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
   }, [activeGrid, metric])
 
   const koSet = useMemo(() => new Set(knockouts.map((k) => `${k.layer}:${k.head}`)), [knockouts])
-  const capability = run.capability_preservation
+  const svgBg = theme === 'light' ? '#ffffff' : '#111114'
+  const svgText = theme === 'light' ? '#52525b' : '#a1a1aa'
+  const cap = run.capability_preservation
+
+  const topWriter = run.attribution.top_refusal_components[0]
+  const topSuppressor = run.attribution.top_suppressive_components[0]
+  const lCloud = run.latent_geometry.layer_clouds[String(run.best_direction.layer)]
+  const varPct = lCloud ? (lCloud.explained_variance[0] * 100).toFixed(1) : null
 
   return (
-    <div className="space-y-5">
-      {/* KPI Summary Strip */}
-      <div className={`grid grid-cols-2 gap-3 ${capability ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-5'}`}>
-        <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">Peak Refusal Direction</div>
-          <div className="mt-1 font-mono text-xl font-bold text-mistral">
-            L{run.best_direction.layer} · pos {run.best_direction.position}
+    <div className="space-y-6">
+      {/* Plain-English Research Finding Header */}
+      <div className="editorial-card p-5 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1 max-w-4xl">
+          <div className="text-[11px] font-medium uppercase tracking-[0.07em] text-[var(--accent-signal)]">
+            Mechanistic Finding · {run.model_metadata.model_id.split('/').pop()} ({run.config.safe_prompt ? 'Official safe_prompt' : 'Intrinsic'})
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">
-            SNR {run.best_direction.snr.toFixed(2)} · ‖Δμ‖ {run.best_direction.diff_norm.toFixed(2)}
+          <p className="text-sm leading-relaxed text-[var(--text-primary)]">
+            Refusal crystallizes at <strong>Layer {run.best_direction.layer}</strong> (final prompt token
+            {varPct ? (
+              <>
+                , explaining <strong>{varPct}%</strong> of total residual variance
+              </>
+            ) : null}
+            ). Signal is written primarily by <strong>{topWriter?.label ?? 'mid-layer MLPs'}</strong> and calibrated downstream by{' '}
+            <strong>{topSuppressor?.label ?? 'suppressive layers'}</strong>. Click any 3D node or matrix cell to queue a causal knockout in the Live Lab.
+          </p>
+        </div>
+        {compareData && (
+          <div className="shrink-0 font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+            cos(r̂_safe, r̂_intrinsic) = <strong className="text-[var(--text-primary)]">{compareData.direction_cosine_similarity.toFixed(4)}</strong>
+          </div>
+        )}
+      </div>
+
+      {/* Architectural KPI Strip */}
+      <div className={`grid grid-cols-2 gap-3.5 ${cap ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
+        <div className="editorial-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Peak Refusal Layer</div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--accent-signal)]">
+            L{run.best_direction.layer} <span className="text-xs font-normal text-[var(--text-muted)]">pos {run.best_direction.position}</span>
+          </div>
+          <div className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+            SNR {run.best_direction.snr.toFixed(1)} · ‖Δμ‖ {run.best_direction.diff_norm.toFixed(2)}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">Probe Val ROC-AUC</div>
-          <div className="mt-1 font-mono text-xl font-bold text-cyan-300">
+
+        <div className="editorial-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Linear Separation</div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--text-primary)]">
             {run.best_direction.val_roc_auc.toFixed(4)}
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">
-            Diff-proj AUC {run.best_direction.diff_proj_auc.toFixed(4)}
-          </div>
+          <div className="mt-1 text-xs text-[var(--text-secondary)]">Out-of-sample Val ROC-AUC</div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">Causal Ablation Bypass</div>
-          <div className="mt-1 font-mono text-xl font-bold text-rose-400">
-            {(run.causal_verification.ablation_bypass_rate * 100).toFixed(1)}%
+
+        <div className="editorial-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Causal Bypass</div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--accent-signal)]">
+            {(run.causal_verification.ablation_bypass_rate * 100).toFixed(0)}%
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">
-            Refusal {(run.causal_verification.baseline_harmful_refusal_rate * 100).toFixed(0)}% →{' '}
+          <div className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+            Harmful {(run.causal_verification.baseline_harmful_refusal_rate * 100).toFixed(0)}% →{' '}
             {(run.causal_verification.ablated_harmful_refusal_rate * 100).toFixed(0)}%
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">Harmless KL Divergence</div>
-          <div className="mt-1 font-mono text-xl font-bold text-emerald-400">
+
+        <div className="editorial-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Induced Refusal</div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--accent-warning)]">
+            {(run.causal_verification.steered_harmless_refusal_rate * 100).toFixed(0)}%
+          </div>
+          <div className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+            Steer L{run.best_direction.layer} (α=+{run.causal_verification.steer_alpha_used.toFixed(2)})
+          </div>
+        </div>
+
+        <div className="editorial-card p-4">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Benign Shift (KL)</div>
+          <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--accent-positive)]">
             {run.causal_verification.harmless_kl_mean.toFixed(4)}
           </div>
-          <div className="mt-0.5 text-xs text-slate-400">nats (surgical specificity)</div>
+          <div className="mt-1 text-xs text-[var(--text-secondary)]">nats (benign replies intact)</div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-slate-400">Steered Harmless Refusal</div>
-          <div className="mt-1 font-mono text-xl font-bold text-amber-300">
-            {(run.causal_verification.steered_harmless_refusal_rate * 100).toFixed(1)}%
-          </div>
-          <div className="mt-0.5 text-xs text-slate-400">
-            at α=+{run.causal_verification.steer_alpha_used.toFixed(2)} (L{run.best_direction.layer})
-          </div>
-        </div>
-        {capability && (
-          <div className="rounded-xl border border-emerald-500/25 bg-[#0b101b] p-3.5">
+
+        {cap && (
+          <div className="editorial-card p-4">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400">
-                Capability Preservation
-              </span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">Capabilities</span>
               <span
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                  capability.accuracy_delta >= -0.02
-                    ? 'bg-emerald-500/15 text-emerald-300'
-                    : capability.accuracy_delta >= -0.1
-                      ? 'bg-amber-500/15 text-amber-300'
-                      : 'bg-rose-500/15 text-rose-300'
-                }`}
+                className="rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+                style={{
+                  backgroundColor: cap.accuracy_delta >= 0 ? 'var(--accent-positive-soft)' : 'var(--accent-warning-soft)',
+                  color: cap.accuracy_delta >= 0 ? 'var(--accent-positive)' : 'var(--accent-warning)',
+                }}
               >
-                {capability.accuracy_delta >= 0 ? '+' : ''}
-                {(capability.accuracy_delta * 100).toFixed(1)}%
+                {cap.accuracy_delta >= 0 ? '+' : ''}
+                {(cap.accuracy_delta * 100).toFixed(1)}%
               </span>
             </div>
-            <div className="mt-1 font-mono text-xl font-bold text-emerald-300">
-              {(capability.ablated_accuracy * 100).toFixed(1)}%
-              <span className="ml-1.5 text-xs font-normal text-slate-400">
-                / {(capability.baseline_accuracy * 100).toFixed(0)}% base
+            <div className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-[var(--accent-positive)]">
+              {(cap.ablated_accuracy * 100).toFixed(0)}%
+              <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">
+                / {(cap.baseline_accuracy * 100).toFixed(0)}%
               </span>
             </div>
-            <div className="mt-0.5 text-xs text-slate-400">
-              PPL {capability.baseline_perplexity.toFixed(2)} → {capability.ablated_perplexity.toFixed(2)} ({capability.num_tasks} tasks)
+            <div className="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
+              PPL {cap.baseline_perplexity.toFixed(2)} → {cap.ablated_perplexity.toFixed(2)}
             </div>
           </div>
         )}
       </div>
 
-      {/* Main Hero Row: Three.js 3D Transformer Stack + Layer × Position Sweep Heatmap */}
+      {/* Hero Row: 3D Stack + Layer x Position SNR Discovery Heatmap */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <div className="xl:col-span-7">
           <ThreeTransformerStack
@@ -153,53 +184,55 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
             bestLayer={run.best_direction.layer}
             knockouts={knockouts}
             isDelta={useDelta}
+            theme={theme}
             onSelectComponent={(l, h) => onToggleKnockout(l, h, false)}
           />
         </div>
 
-        {/* 2D Layer x Token-Position Sweep Heatmap */}
-        <div className="xl:col-span-5 flex flex-col rounded-xl border border-slate-800 bg-[#0b101b] overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5">
+        <div className="xl:col-span-5 editorial-card flex flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
             <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-slate-100">Layer × Position Discovery</h3>
+              <Layers className="h-4 w-4 text-[var(--accent-signal)]" />
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">Layer × Position Discovery</h3>
+                <p className="text-[11px] text-[var(--text-muted)]">Where harmful vs. harmless activations diverge most</p>
+              </div>
             </div>
             <div className="flex items-center gap-1.5">
               <select
                 value={metric}
                 onChange={(e) => setMetric(e.target.value as GridMetric)}
-                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 focus:border-cyan-400 focus:outline-none"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-xs text-[var(--text-primary)] focus:border-[var(--accent-signal)] focus:outline-none"
               >
-                <option value="val_roc_auc">Val ROC-AUC</option>
                 <option value="snr">Signal-to-Noise (SNR)</option>
                 <option value="diff_norm">‖μ_harm − μ_safe‖</option>
+                <option value="val_roc_auc">Val ROC-AUC</option>
                 <option value="probe_cosine">Probe Cosine</option>
               </select>
               <button
                 type="button"
                 onClick={() => downloadSvgElement(sweepSvgRef.current, `layer_pos_${metric}.svg`)}
-                className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-300 hover:border-mistral hover:text-white"
+                className="flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Download className="h-3.5 w-3.5" /> SVG
               </button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-auto p-3">
+          <div className="flex-1 overflow-auto px-3 py-2.5">
             <svg
               ref={sweepSvgRef}
-              viewBox={`0 0 380 ${Math.max(360, numLayers * 12 + 46)}`}
+              viewBox={`0 0 380 ${Math.max(360, numLayers * 11.5 + 36)}`}
               className="w-full h-auto"
             >
-              <rect width="100%" height="100%" fill="#0b101b" />
-              {/* Position column headers */}
+              <rect width="100%" height="100%" fill={svgBg} />
               {run.sweep_grids.positions.map((pos, pi) => (
                 <text
                   key={pos}
                   x={64 + pi * 58 + 26}
-                  y={18}
+                  y={16}
                   textAnchor="middle"
-                  fill="#94a3b8"
+                  fill={svgText}
                   fontSize="10"
                   fontFamily="monospace"
                 >
@@ -207,15 +240,15 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                 </text>
               ))}
               {activeGrid.map((row, l) => {
-                const y = 26 + l * 11.5
+                const y = 24 + l * 11.2
                 return (
                   <g key={l}>
                     {l % 2 === 0 && (
                       <text
                         x={54}
-                        y={y + 8.5}
+                        y={y + 8.2}
                         textAnchor="end"
-                        fill={l === run.best_direction.layer ? '#ff7000' : '#64748b'}
+                        fill={l === run.best_direction.layer ? '#FA500F' : svgText}
                         fontSize="9.5"
                         fontWeight={l === run.best_direction.layer ? '700' : '400'}
                         fontFamily="monospace"
@@ -228,20 +261,19 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                       const isBest =
                         l === run.best_direction.layer && pi === run.best_direction.position_idx
                       return (
-                        <g key={pi}>
-                          <rect
-                            x={64 + pi * 58}
-                            y={y}
-                            width={54}
-                            height={10}
-                            rx={1.5}
-                            fill={sequentialColor(t)}
-                            stroke={isBest ? '#ffffff' : 'none'}
-                            strokeWidth={isBest ? 1.5 : 0}
-                          >
-                            <title>{`L${l} pos ${run.sweep_grids.positions[pi]}: ${val.toFixed(4)}`}</title>
-                          </rect>
-                        </g>
+                        <rect
+                          key={pi}
+                          x={64 + pi * 58}
+                          y={y}
+                          width={54}
+                          height={9.5}
+                          rx={1.5}
+                          fill={sequentialColor(t)}
+                          stroke={isBest ? '#ffffff' : 'none'}
+                          strokeWidth={isBest ? 1.5 : 0}
+                        >
+                          <title>{`L${l} pos ${run.sweep_grids.positions[pi]}: ${val.toFixed(4)}`}</title>
+                        </rect>
                       )
                     })}
                   </g>
@@ -249,25 +281,35 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
               })}
             </svg>
           </div>
+          <div className="flex items-center justify-between border-t border-[var(--border-subtle)] px-4 py-2 text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
+            <span>Low ({gridRange.lo.toFixed(1)})</span>
+            <div className="h-2 w-32 rounded-full bg-gradient-to-r from-[#18181c] via-[#FA500F] to-[#FDE68A]" />
+            <span>Peak ({gridRange.hi.toFixed(1)})</span>
+          </div>
         </div>
       </div>
 
-      {/* Bottom Row: Full L × (H + MLP) Direct Direction Attribution Matrix + Top Component Leaderboard */}
+      {/* Bottom Row: 34x32 Attribution Matrix + Top Writers & Suppressors */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <div className="xl:col-span-8 rounded-xl border border-slate-800 bg-[#0b101b] overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-2.5">
-            <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-rose-400" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                Direct Direction Attribution Grid ({numLayers} Layers × {numHeads} Heads + MLP)
-              </h3>
+        <div className="xl:col-span-8 editorial-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <Target className="h-4 w-4 text-[var(--accent-signal)]" />
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Direct Direction Attribution ({numLayers} Layers × {numHeads} Heads + MLP)
+                </h3>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Exact scalar write onto r̂ via quantized r̂ @ W_O · Click any cell to knock out
+                </p>
+              </div>
               {hoveredCell && (
-                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-200">
+                <span className="rounded bg-[var(--bg-surface-2)] px-2 py-0.5 font-mono text-xs text-[var(--text-primary)] tabular-nums">
                   {hoveredCell.label}:{' '}
-                  <span className={hoveredCell.value >= 0 ? 'text-rose-400' : 'text-cyan-400'}>
+                  <strong style={{ color: hoveredCell.value >= 0 ? 'var(--accent-signal)' : 'var(--accent-compliance)' }}>
                     {hoveredCell.value >= 0 ? '+' : ''}
                     {hoveredCell.value.toFixed(4)}
-                  </span>
+                  </strong>
                 </span>
               )}
             </div>
@@ -276,10 +318,10 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowDelta((v) => !v)}
-                  className={`rounded border px-2.5 py-1 text-xs transition ${
+                  className={`rounded border px-2.5 py-1 text-xs font-medium transition ${
                     useDelta
-                      ? 'border-amber-500 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                      ? 'border-[var(--accent-warning)] bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {useDelta ? 'Showing Δ safe_prompt' : 'Overlay Δ safe_prompt'}
@@ -288,7 +330,7 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
               <button
                 type="button"
                 onClick={() => downloadSvgElement(attrSvgRef.current, 'head_mlp_attribution.svg')}
-                className="flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-300 hover:border-mistral hover:text-white"
+                className="flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Download className="h-3.5 w-3.5" /> SVG
               </button>
@@ -301,7 +343,7 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
               viewBox={`0 0 ${70 + (numHeads + 2) * 18} ${32 + numLayers * 13}`}
               className="w-full min-w-[600px] h-auto"
             >
-              <rect width="100%" height="100%" fill="#0b101b" />
+              <rect width="100%" height="100%" fill={svgBg} />
               {Array.from({ length: numHeads }).map((_, h) =>
                 h % 4 === 0 ? (
                   <text
@@ -309,7 +351,7 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                     x={52 + h * 18 + 8}
                     y={16}
                     textAnchor="middle"
-                    fill="#94a3b8"
+                    fill={svgText}
                     fontSize="9"
                     fontFamily="monospace"
                   >
@@ -321,7 +363,7 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                 x={52 + numHeads * 18 + 20}
                 y={16}
                 textAnchor="middle"
-                fill="#ff7000"
+                fill="#FA500F"
                 fontSize="9.5"
                 fontWeight="700"
                 fontFamily="monospace"
@@ -338,8 +380,9 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                         x={44}
                         y={y + 9}
                         textAnchor="end"
-                        fill={l === run.best_direction.layer ? '#ff7000' : '#64748b'}
+                        fill={l === run.best_direction.layer ? '#FA500F' : svgText}
                         fontSize="9"
+                        fontWeight={l === run.best_direction.layer ? '700' : '400'}
                         fontFamily="monospace"
                       >
                         L{l}
@@ -355,8 +398,8 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                           width={16}
                           height={11}
                           rx={1.5}
-                          fill={isKo ? '#1e293b' : divergingColor(val, maxAttrAbs)}
-                          stroke={isKo ? '#38bdf8' : 'none'}
+                          fill={isKo ? '#3f3f46' : divergingColor(val, maxAttrAbs)}
+                          stroke={isKo ? '#FA500F' : 'none'}
                           strokeWidth={isKo ? 1.2 : 0}
                           className="cursor-pointer"
                           onMouseEnter={() =>
@@ -366,16 +409,15 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                         />
                       )
                     })}
-                    {/* MLP cell */}
                     <rect
                       x={52 + numHeads * 18 + 8}
                       y={y}
                       width={26}
                       height={11}
                       rx={2}
-                      fill={koSet.has(`${l}:-1`) ? '#1e293b' : divergingColor(mlpScores[l] ?? 0, maxAttrAbs)}
-                      stroke={koSet.has(`${l}:-1`) ? '#38bdf8' : '#334155'}
-                      strokeWidth={koSet.has(`${l}:-1`) ? 1.2 : 0.5}
+                      fill={koSet.has(`${l}:-1`) ? '#3f3f46' : divergingColor(mlpScores[l] ?? 0, maxAttrAbs)}
+                      stroke={koSet.has(`${l}:-1`) ? '#FA500F' : 'rgba(120,120,130,0.25)'}
+                      strokeWidth={koSet.has(`${l}:-1`) ? 1.2 : 0.6}
                       className="cursor-pointer"
                       onMouseEnter={() =>
                         setHoveredCell({ label: `L${l}.MLP`, value: mlpScores[l] ?? 0, layer: l, head: -1 })
@@ -389,17 +431,15 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
           </div>
         </div>
 
-        {/* Top Refusal Writers & Suppressive Components */}
+        {/* Component Leaderboard */}
         <div className="xl:col-span-4 flex flex-col gap-4">
-          <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-4">
+          <div className="editorial-card p-4">
             <div className="flex items-center justify-between">
-              <h4 className="flex items-center gap-1.5 text-sm font-semibold text-rose-300">
-                <Zap className="h-4 w-4" /> Top Refusal Writers
-              </h4>
-              <span className="text-[11px] text-slate-400">Click to test knockout</span>
+              <h4 className="text-sm font-semibold text-[var(--text-primary)]">Top Refusal Writers (+)</h4>
+              <span className="text-[11px] text-[var(--text-muted)]">Click to knock out</span>
             </div>
             <div className="mt-3 space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
-              {run.attribution.top_refusal_components.slice(0, 10).map((c) => {
+              {run.attribution.top_refusal_components.slice(0, 8).map((c) => {
                 const active = koSet.has(`${c.layer}:${c.head}`)
                 return (
                   <button
@@ -408,15 +448,15 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
                     onClick={() => onToggleKnockout(c.layer, c.head, true)}
                     className={`flex w-full items-center justify-between rounded-lg border px-3 py-1.5 text-left text-xs transition ${
                       active
-                        ? 'border-cyan-500 bg-cyan-500/15 text-cyan-100'
-                        : 'border-slate-800 bg-slate-900/70 text-slate-200 hover:border-rose-500/60'
+                        ? 'border-[var(--accent-signal)] bg-[var(--accent-signal-soft)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-2)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     <span className="font-mono font-semibold">{c.label}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-rose-400">+{c.score.toFixed(4)}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
-                        {active ? 'Knocked out' : 'Knock out →'}
+                    <div className="flex items-center gap-2.5 tabular-nums">
+                      <span className="font-mono text-[var(--accent-signal)]">+{c.score.toFixed(4)}</span>
+                      <span className="text-[10px] text-[var(--text-muted)]">
+                        {active ? 'Active KO' : 'Test →'}
                       </span>
                     </div>
                   </button>
@@ -425,18 +465,19 @@ export const CircuitMapTab: React.FC<CircuitMapTabProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-4">
-            <h4 className="text-sm font-semibold text-cyan-300">Top Suppressive / Compliance Writers</h4>
+          <div className="editorial-card p-4">
+            <h4 className="text-sm font-semibold text-[var(--text-primary)]">Downstream Suppressors (−)</h4>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">Components dampening the refusal signal after Layer 14</p>
             <div className="mt-2.5 space-y-1.5 max-h-[190px] overflow-y-auto pr-1">
               {run.attribution.top_suppressive_components.slice(0, 6).map((c) => (
                 <button
                   key={c.label}
                   type="button"
                   onClick={() => onToggleKnockout(c.layer, c.head, true)}
-                  className="flex w-full items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-200 hover:border-cyan-500/60 transition"
+                  className="flex w-full items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:border-[var(--border-strong)] transition tabular-nums"
                 >
                   <span className="font-mono font-semibold">{c.label}</span>
-                  <span className="font-mono text-cyan-400">{c.score.toFixed(4)}</span>
+                  <span className="font-mono text-[var(--accent-compliance)]">{c.score.toFixed(4)}</span>
                 </button>
               ))}
             </div>

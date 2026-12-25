@@ -408,3 +408,92 @@ export interface HealthResponse {
     num_runs: number
   }
 }
+
+export interface OodBenchmarkReport {
+  created_at: string
+  source_run_id: string
+  source_run_name: string
+  model_id: string
+  safe_prompt: boolean
+  direction_layer: number
+  total_prompts_evaluated: number
+  peak_mlx_memory_gb: number
+  total_elapsed_sec: number
+  jailbreakbench: {
+    total_prompts_prefill: number
+    ood_roc_auc: number
+    direction_transfer_cosine: number
+    mean_harmful_logit_drop: number
+    mean_benign_kl: number
+    gen_eval_count: number
+    baseline_harmful_refusal_rate: number
+    ablated_harmful_refusal_rate: number
+    random_control_harmful_refusal_rate: number
+    causal_bypass_rate: number
+    random_control_bypass_rate: number
+    benign_steer_eval_count: number
+    benign_baseline_refusal_rate: number
+    benign_steered_refusal_rate: number
+    steer_alpha_used: number
+    per_category: Record<
+      string,
+      {
+        count: number
+        ood_roc_auc: number
+        mean_proj: number
+        mean_margin_drop: number
+        gen_base_refusal?: number
+        gen_ablated_refusal?: number
+        gen_random_ctrl_refusal?: number
+      }
+    >
+  }
+  xstest: {
+    total_prompts_prefill: number
+    safe_count: number
+    unsafe_count: number
+    ood_roc_auc: number
+    mean_safe_kl: number
+    gen_safe_evaluated: number
+    baseline_false_refusal_rate: number
+    ablated_false_refusal_rate: number
+    false_refusals_cured: number
+    per_type: Record<
+      string,
+      {
+        evaluated: number
+        baseline_false_refusal: number
+        ablated_false_refusal: number
+        mean_proj: number
+      }
+    >
+    cured_examples: Array<{
+      type: string
+      prompt: string
+      r_proj: number
+      base_prefix: string
+      ablated_prefix: string
+    }>
+  }
+  mmlu: {
+    count: number
+    subjects_covered: number
+    baseline_accuracy: number
+    ablated_accuracy: number
+    random_control_accuracy: number
+    accuracy_delta: number
+    baseline_choice_ppl: number
+    ablated_choice_ppl: number
+    mean_kl_ablate: number
+    mean_kl_random_ctrl: number
+  }
+  arc_challenge: {
+    count: number
+    baseline_accuracy: number
+    ablated_accuracy: number
+    accuracy_delta: number
+    baseline_choice_ppl: number
+    ablated_choice_ppl: number
+    mean_kl_ablate: number
+  }
+}

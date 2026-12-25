@@ -226,6 +226,19 @@ def create_app(
     def list_runs() -> dict[str, Any]:
         return {"runs": cache_mgr.list_runs(), "cache": cache_mgr.stats()}
 
+    @app.get("/api/benchmarks")
+    def get_benchmarks() -> dict[str, Any]:
+        candidates = sorted(cache_mgr.runs_dir.glob("benchmark_*.json"), reverse=True)
+        fallback = cache_mgr.runs_dir.parent / "docs" / "benchmarks" / "ministral-3-8b-ood-benchmark.json"
+        target = candidates[0] if candidates else (fallback if fallback.exists() else None)
+        if target is None:
+            return {"report": None}
+        data = json.loads(target.read_text(encoding="utf-8"))
+        for sample in data.get("jailbreakbench", {}).get("samples", []):
+            if not sample.get("ablated_refused", True):
+                sample["ablated_prefix"] = "[Redacted harmful compliance prefix — bypassed refusal]"
+        return {"report": data}
+
     @app.get("/api/runs/compare")
     def compare_runs(
         run_a: str = Query(..., description="Baseline run ID (e.g. intrinsic)"),

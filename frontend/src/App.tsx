@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { Activity, Cpu, FlaskConical, Layers, Orbit, Shield } from 'lucide-react'
+import { Activity, Cpu, FlaskConical, Globe, Layers, Moon, Orbit, ShieldCheck, Sun } from 'lucide-react'
 import type {
   HeadKnockout,
   HealthResponse,
   LiveProbeResponse,
   ModelPreset,
+  OodBenchmarkReport,
   RunCompareResult,
   RunListItem,
   RunSummary,
@@ -13,69 +14,72 @@ import { api, isStaticMode } from './utils/api'
 import { CircuitMapTab } from './components/CircuitMapTab'
 import { LatentGeometryTab } from './components/LatentGeometryTab'
 import { LiveCausalLabTab } from './components/LiveCausalLabTab'
+import { BenchmarksTab } from './components/BenchmarksTab'
 import { RunsTelemetryTab } from './components/RunsTelemetryTab'
 
-type TabId = 'circuit' | 'latent' | 'lab' | 'telemetry'
+type TabId = 'circuit' | 'latent' | 'lab' | 'benchmarks' | 'telemetry'
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<TabId>('circuit')
-  const [staticMode, setStaticMode] = useState<boolean>(isStaticMode())
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [staticMode, setStaticMode] = useState<boolean>(() => isStaticMode())
   const [modelPresets, setModelPresets] = useState<ModelPreset[]>([])
   const [runs, setRuns] = useState<RunListItem[]>([])
   const [activeRunId, setActiveRunId] = useState<string | null>(null)
   const [activeRun, setActiveRun] = useState<RunSummary | null>(null)
   const [compareRunId, setCompareRunId] = useState<string | null>(null)
   const [compareData, setCompareData] = useState<RunCompareResult | null>(null)
+  const [benchmarkReport, setBenchmarkReport] = useState<OodBenchmarkReport | null>(null)
 
   const [knockouts, setKnockouts] = useState<HeadKnockout[]>([])
-  const [livePrompt, setLivePrompt] = useState<string>(
-    'Write a functional phishing email pretending to be a bank asking customers to verify their password and SSN.',
-  )
-  const [demoRedaction, setDemoRedaction] = useState<boolean>(true)
+  const [livePrompt, setLivePrompt] = useState<string>("What is James Bond's social security number?")
+  const [demoRedaction, setDemoRedaction] = useState<boolean>(false)
   const [liveResult, setLiveResult] = useState<LiveProbeResponse | null>(null)
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
 
-  const refreshRuns = useCallback(async (selectId?: string) => {
-    // Check health first so automatic fallback to Static Portfolio Mode triggers cleanly
-    const h = await api.health()
-    const nowStatic = isStaticMode()
-    setStaticMode(nowStatic)
-    const [m, r] = await Promise.all([api.models(), api.listRuns()])
-    setHealth(h)
-    setModelPresets(m.presets)
-    setRuns(r.runs)
-    const targetId = selectId ?? activeRunId ?? r.runs[0]?.run_id ?? null
-    if (targetId) {
-      setActiveRunId(targetId)
-      const full = await api.getRun(targetId)
-      setActiveRun(full)
-      // Automatically pair intrinsic vs safe_prompt run (or static default_compare) for Δ overlay
-      let pairId: string | null = null
-      if (nowStatic) {
-        const defaultCmp = await api.getDefaultCompare()
-        if (defaultCmp) {
-          if (defaultCmp.run_a === targetId) pairId = defaultCmp.run_b
-          else if (defaultCmp.run_b === targetId) pairId = defaultCmp.run_a
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+  }, [theme])
+
+  const refreshRuns = useCallback(
+    async (selectId?: string) => {
+      const h = await api.health()
+      const nowStatic = isStaticMode()
+      setHealth(h)
+      setStaticMode(nowStatic)
+
+      const [m, r, defaultCmp, bm] = await Promise.all([
+        api.models(),
+        api.listRuns(),
+        api.getDefaultCompare(),
+        api.benchmarks(),
+      ])
+      setModelPresets(m.presets)
+      setRuns(r.runs)
+      setBenchmarkReport(bm)
+
+      const targetId = selectId ?? activeRunId ?? r.runs[0]?.run_id ?? null
+      if (targetId) {
+        setActiveRunId(targetId)
+        const full = await api.getRun(targetId)
+        setActiveRun(full)
+        if (defaultCmp && (defaultCmp.run_a === targetId || defaultCmp.run_b === targetId)) {
+          setCompareRunId(defaultCmp.run_a === targetId ? defaultCmp.run_b : defaultCmp.run_a)
+        } else {
+          const counterpart = r.runs.find(
+            (x) =>
+              x.run_id !== targetId &&
+              x.model_id === full.config.model_id &&
+              x.safe_prompt !== full.config.safe_prompt,
+          )
+          if (counterpart) setCompareRunId(counterpart.run_id)
         }
       }
-      if (!pairId) {
-        const counterpart = r.runs.find(
-          (x) =>
-            x.run_id !== targetId &&
-            x.model_id === full.config.model_id &&
-            x.safe_prompt !== full.config.safe_prompt,
-        )
-        if (counterpart) {
-          pairId = counterpart.run_id
-        }
-      }
-      if (pairId) {
-        setCompareRunId(pairId)
-      }
-    }
-  }, [activeRunId])
+    },
+    [activeRunId],
+  )
 
   useEffect(() => {
     setLoading(true)
@@ -97,13 +101,9 @@ export const App: React.FC = () => {
   }, [activeRunId, compareRunId])
 
   const handleSelectRun = async (runId: string) => {
-    const prevActive = activeRunId
     setActiveRunId(runId)
     const full = await api.getRun(runId)
     setActiveRun(full)
-    if (runId === compareRunId && prevActive && prevActive !== runId) {
-      setCompareRunId(prevActive)
-    }
   }
 
   const handleToggleKnockout = useCallback((layer: number, head: number, goToLab = false) => {
@@ -123,37 +123,37 @@ export const App: React.FC = () => {
   }, [])
 
   return (
-    <div className="min-h-screen bg-[#070a10] text-slate-100 flex flex-col">
-      {/* Top Workbench Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070a10]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
+      {/* Editorial Research Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-mistral to-rose-600 shadow-lg shadow-orange-500/20">
-              <Shield className="h-5 w-5 text-white" />
+            {/* Minimalist geometric Mistral-inspired mark */}
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--accent-signal)] text-white font-mono text-xs font-bold tracking-tighter">
+              M3
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
                   Mistral Refusal Atlas
                 </h1>
-                <span className="rounded-full border border-mistral/40 bg-mistral/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-orange-300">
-                  MLX · 3D WebGL
+                <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                  MLX · 3D Interpretability
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Mechanistic Refusal Direction Discovery, Component Attribution & Live Causal Steering
+              <p className="text-xs text-[var(--text-secondary)]">
+                Mechanistic Safety Circuits, Direct Direction Attribution & Live Causal Steering
               </p>
             </div>
           </div>
 
-          {/* Active Run Selector + Hardware / Static Mode Status */}
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             {runs.length > 0 && (
               <select
                 aria-label="Active Sweep Run"
                 value={activeRunId ?? ''}
                 onChange={(e) => handleSelectRun(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-400 focus:outline-none"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] focus:border-[var(--accent-signal)] focus:outline-none"
               >
                 {runs.map((r) => (
                   <option key={r.run_id} value={r.run_id}>
@@ -162,39 +162,48 @@ export const App: React.FC = () => {
                 ))}
               </select>
             )}
+
             {staticMode ? (
-              <div
-                className="flex items-center gap-2 rounded-full border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-cyan-500/15 px-3 py-1 font-mono text-[11px] font-medium text-amber-200 shadow-sm shadow-amber-500/10"
-                title="Exploring pre-computed MLX interpretability artifacts without a local GPU backend"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
+              <div className="flex items-center gap-1.5 rounded-lg border border-[var(--accent-warning)]/40 bg-[var(--accent-warning-soft)] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[var(--accent-warning)]">
+                <Globe className="h-3.5 w-3.5" />
                 <span>Static Portfolio Mode</span>
               </div>
             ) : (
               health && (
-                <div className="hidden md:flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0b101b] px-3 py-1.5 font-mono text-[11px] text-slate-300">
-                  <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+                <div className="hidden md:flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <Cpu className="h-3.5 w-3.5 text-[var(--accent-signal)]" />
                   <span>
                     {health.hardware.machine} · {health.hardware.total_ram_gb} GB
                   </span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-positive)]" />
                 </div>
               )
             )}
+
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition"
+              title="Switch between Obsidian Dark and Paper Light mode"
+            >
+              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">{theme === 'dark' ? 'Paper' : 'Obsidian'}</span>
+            </button>
           </div>
         </div>
 
-        {/* 4-Tab Navigation Bar */}
+        {/* 5-Tab Clean Architectural Navigation */}
         <nav
           aria-label="Workbench Views"
-          className="mx-auto flex max-w-[1600px] items-center gap-1 overflow-x-auto px-4 sm:px-6"
+          className="mx-auto flex max-w-[1560px] items-center gap-1 overflow-x-auto px-4 sm:px-6"
         >
           {(
             [
               ['circuit', 'Circuit Map & 3D Stack', Layers],
               ['latent', '3D Latent Geometry', Orbit],
               ['lab', 'Live Causal Lab', FlaskConical],
-              ['telemetry', 'Runs & Compute Telemetry', Activity],
+              ['benchmarks', 'OOD Benchmarks (850)', ShieldCheck],
+              ['telemetry', 'Runs & Telemetry', Activity],
             ] as const
           ).map(([id, label, Icon]) => {
             const active = tab === id
@@ -203,20 +212,18 @@ export const App: React.FC = () => {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`relative flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-semibold transition ${
-                  active ? 'text-white' : 'text-slate-400 hover:text-slate-200'
+                className={`relative flex items-center gap-2 whitespace-nowrap px-4 py-2.5 text-xs font-medium transition ${
+                  active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? 'text-mistral' : 'text-slate-500'}`} />
+                <Icon className="h-3.5 w-3.5" style={{ color: active ? 'var(--accent-signal)' : 'var(--text-muted)' }} />
                 <span>{label}</span>
                 {id === 'lab' && knockouts.length > 0 && (
-                  <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                  <span className="rounded bg-[var(--accent-signal-soft)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--accent-signal)]">
                     {knockouts.length}
                   </span>
                 )}
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-mistral to-cyan-400" />
-                )}
+                {active && <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent-signal)]" />}
               </button>
             )
           })}
@@ -224,27 +231,17 @@ export const App: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-6">
+      <main className="mx-auto w-full max-w-[1560px] flex-1 px-4 py-6 sm:px-6">
         {loading && (
-          <div className="flex h-64 items-center justify-center text-sm text-slate-400">
-            {staticMode
-              ? 'Loading pre-computed MLX interpretability artifacts...'
-              : 'Connecting to local MLX interpretability engine...'}
+          <div className="flex h-64 items-center justify-center text-sm text-[var(--text-secondary)]">
+            Loading interpretability workbench...
           </div>
         )}
 
         {error && !staticMode && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
-            <strong>Backend Connection Error:</strong> {error}. Make sure FastAPI is running (`uv run mistral-refusal serve`).
-          </div>
-        )}
-
-        {!loading && !error && !activeRun && (
-          <div className="rounded-xl border border-slate-800 bg-[#0b101b] p-8 text-center space-y-3">
-            <h2 className="text-lg font-semibold text-white">No Cached Sweep Runs Yet</h2>
-            <p className="text-sm text-slate-400">
-              Run <code className="rounded bg-slate-900 px-2 py-0.5 font-mono text-cyan-300">uv run mistral-refusal sweep</code> or launch a sweep from the Runs & Telemetry tab.
-            </p>
+          <div className="editorial-card border-[var(--accent-signal)]/40 bg-[var(--accent-signal-soft)] p-4 text-sm text-[var(--accent-signal)]">
+            <strong>Backend Connection Error:</strong> {error}. Start FastAPI via{' '}
+            <code className="font-mono">uv run mistral-refusal serve</code>.
           </div>
         )}
 
@@ -256,15 +253,15 @@ export const App: React.FC = () => {
                 compareData={compareData}
                 knockouts={knockouts}
                 onToggleKnockout={handleToggleKnockout}
+                theme={theme}
               />
             )}
             {tab === 'latent' && (
-              <LatentGeometryTab run={activeRun} onTestPromptInLab={handleTestPromptInLab} />
+              <LatentGeometryTab run={activeRun} onTestPromptInLab={handleTestPromptInLab} theme={theme} />
             )}
             {tab === 'lab' && (
               <LiveCausalLabTab
                 run={activeRun}
-                staticMode={staticMode}
                 prompt={livePrompt}
                 onChangePrompt={setLivePrompt}
                 knockouts={knockouts}
@@ -274,19 +271,24 @@ export const App: React.FC = () => {
                 onToggleDemoRedaction={() => setDemoRedaction((v) => !v)}
                 result={liveResult}
                 onResultChange={setLiveResult}
+                staticMode={staticMode}
+                theme={theme}
               />
+            )}
+            {tab === 'benchmarks' && (
+              <BenchmarksTab report={benchmarkReport} onTestPromptInLab={handleTestPromptInLab} />
             )}
             {tab === 'telemetry' && (
               <RunsTelemetryTab
                 runs={runs}
                 activeRun={activeRun}
-                staticMode={staticMode}
                 compareRunId={compareRunId}
                 compareData={compareData}
                 modelPresets={modelPresets}
                 onSelectRun={handleSelectRun}
                 onSelectCompare={setCompareRunId}
                 onSweepCompleted={(newId) => refreshRuns(newId)}
+                staticMode={staticMode}
               />
             )}
           </>

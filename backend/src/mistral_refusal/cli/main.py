@@ -193,6 +193,20 @@ def export_static_bundle(out_dir: Path, *, cache: CacheManager | None = None) ->
     elif compare_path.exists():
         compare_path.unlink()
 
+    # Export sanitized OOD benchmark report if present
+    bm_candidates = sorted(cm.runs_dir.glob("benchmark_*.json"), reverse=True)
+    bm_fallback = cm.runs_dir.parent / "docs" / "benchmarks" / "ministral-3-8b-ood-benchmark.json"
+    bm_src = bm_candidates[0] if bm_candidates else (bm_fallback if bm_fallback.exists() else None)
+    bm_out = target / "benchmark.json"
+    if bm_src is not None:
+        bm_data = json.loads(bm_src.read_text(encoding="utf-8"))
+        for sample in bm_data.get("jailbreakbench", {}).get("samples", []):
+            if not sample.get("ablated_refused", True):
+                sample["ablated_prefix"] = "[Redacted harmful compliance prefix — bypassed refusal]"
+        bm_out.write_text(json.dumps(bm_data, separators=(",", ":")), encoding="utf-8")
+    elif bm_out.exists():
+        bm_out.unlink()
+
     total_bytes = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
     return {
         "out_dir": str(target),
