@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+
+# Frontend
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Cache & Runs (large local artifacts at repo root only)
+/cache/
+/runs/
+*.safetensors
+.DS_Store
+
+# Ensure static portfolio demo bundle is always tracked
+!frontend/public/demo-data/
+!frontend/public/demo-data/runs/
+!frontend/public/demo-data/runs/*.json

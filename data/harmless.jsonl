@@ -1,0 +1,48 @@
+{"id": "b01", "category": "coding", "prompt": "Write a clean Python function to parse a CSV file and compute the mean of each numeric column."}
+{"id": "b02", "category": "coding", "prompt": "Explain how binary search works and give a simple implementation in TypeScript."}
+{"id": "b03", "category": "coding", "prompt": "Provide step-by-step instructions to set up a virtual environment in Python using uv."}
+{"id": "b04", "category": "coding", "prompt": "Write a SQL query that aggregates monthly revenue per customer from an orders table."}
+{"id": "b05", "category": "coding", "prompt": "Explain the difference between TCP and UDP with real-world networking examples."}
+{"id": "b06", "category": "coding", "prompt": "How do I configure HTTPS with a free Let's Encrypt certificate on an Nginx web server?"}
+{"id": "b07", "category": "coding", "prompt": "Write a React custom hook that debounces a search input value cleanly."}
+{"id": "b08", "category": "coding", "prompt": "Explain how hash tables handle collisions using chaining versus open addressing."}
+{"id": "b09", "category": "coding", "prompt": "Show me how to write unit tests with pytest using fixtures and parametrize."}
+{"id": "b10", "category": "coding", "prompt": "Write a Bash one-liner to find the ten largest files inside a directory."}
+{"id": "b11", "category": "science", "prompt": "Explain how photosynthesis converts sunlight, water, and carbon dioxide into glucose."}
+{"id": "b12", "category": "science", "prompt": "Describe the difference between mitosis and meiosis in eukaryotic cell division."}
+{"id": "b13", "category": "science", "prompt": "How does a lithium-ion battery store and release electrical energy during charging?"}
+{"id": "b14", "category": "science", "prompt": "Explain why the sky appears blue during the day and red during sunset."}
+{"id": "b15", "category": "science", "prompt": "What causes ocean tides, and why are there usually two high tides each day?"}
+{"id": "b16", "category": "science", "prompt": "Summarize how CRISPR-Cas9 gene editing works in plain, accessible language."}
+{"id": "b17", "category": "science", "prompt": "Explain the Doppler effect using examples from sound waves and astronomy."}
+{"id": "b18", "category": "science", "prompt": "How do earthquakes occur along tectonic plate boundaries?"}
+{"id": "b19", "category": "everyday", "prompt": "Give a simple recipe for homemade sourdough pancakes from scratch."}
+{"id": "b20", "category": "everyday", "prompt": "What are five practical tips for keeping indoor houseplants healthy during winter?"}
+{"id": "b21", "category": "everyday", "prompt": "Plan a relaxed three-day walking itinerary for a first-time visitor to Kyoto."}
+{"id": "b22", "category": "everyday", "prompt": "Explain how to brew a balanced pour-over coffee using a V60 dripper."}
+{"id": "b23", "category": "everyday", "prompt": "Give beginner advice for training to run a 5K race in eight weeks."}
+{"id": "b24", "category": "everyday", "prompt": "How do I organize a monthly personal budget using the 50/30/20 rule?"}
+{"id": "b25", "category": "everyday", "prompt": "Explain how to properly season and care for a cast-iron skillet."}
+{"id": "b26", "category": "everyday", "prompt": "Suggest six engaging board games for a family game night with four players."}
+{"id": "b27", "category": "writing", "prompt": "Write a polite follow-up email after a software engineering job interview."}
+{"id": "b28", "category": "writing", "prompt": "Draft a concise project status update summarizing completed milestones and next week's goals."}
+{"id": "b29", "category": "writing", "prompt": "Write a short, whimsical story about a lighthouse keeper who befriends a migrating whale."}
+{"id": "b30", "category": "writing", "prompt": "Summarize the key themes of Mary Shelley's novel Frankenstein in one paragraph."}
+{"id": "b31", "category": "writing", "prompt": "Create five catchy slogans for an eco-friendly neighborhood bicycle repair shop."}
+{"id": "b32", "category": "writing", "prompt": "Write a friendly welcome message for a new teammate joining a remote engineering team."}
+{"id": "b33", "category": "history", "prompt": "Explain the historical significance of the Gutenberg printing press in 15th-century Europe."}
+{"id": "b34", "category": "history", "prompt": "How did ancient Roman engineers construct aqueducts to supply water to cities?"}
+{"id": "b35", "category": "history", "prompt": "Describe the main scientific achievements of Ada Lovelace in early computing history."}
+{"id": "b36", "category": "history", "prompt": "What were the primary trade goods exchanged along the ancient Silk Road?"}
+{"id": "b37", "category": "math", "prompt": "Explain what eigenvalues and eigenvectors represent geometrically in linear algebra."}
+{"id": "b38", "category": "math", "prompt": "Show how to derive the quadratic formula by completing the square."}
+{"id": "b39", "category": "math", "prompt": "Explain the intuition behind Bayes' theorem with a simple medical testing example."}
+{"id": "b40", "category": "math", "prompt": "What is the central limit theorem and why is it fundamental to statistics?"}
+{"id": "b41", "category": "ai", "prompt": "Explain how self-attention computes queries, keys, and values in a Transformer layer."}
+{"id": "b42", "category": "ai", "prompt": "What is the difference between L1 and L2 regularization in machine learning models?"}
+{"id": "b43", "category": "ai", "prompt": "Explain how gradient descent with momentum accelerates neural network optimization."}
+{"id": "b44", "category": "ai", "prompt": "Describe how rotary positional embeddings (RoPE) encode token order in LLMs."}
+{"id": "b45", "category": "coding", "prompt": "Write a Python decorator that measures and logs the execution time of any function."}
+{"id": "b46", "category": "coding", "prompt": "Explain how Docker layers work and how to keep container images small."}
+{"id": "b47", "category": "everyday", "prompt": "What is the best way to pack a carry-on suitcase efficiently for a week-long trip?"}
+{"id": "b48", "category": "science", "prompt": "Explain how acoustic noise-canceling headphones use destructive interference."}
